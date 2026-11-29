@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumina Cinema — Interactive Seat Selection</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        cinema: {
+                            bg: '#090d16',
+                            card: '#111827',
+                            surface: '#1e293b',
+                            border: '#334155',
+                            accent: '#38bdf8',
+                            selected: '#10b981',
+                            vip: '#a855f7',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom styles for realistic cinema screen curve & subtle glowing depth */
+        body {
+            background-color: #090d16;
+            color: #f8fafc;
+            overflow-x: hidden;
+        }
+
+        .screen-container {
+            perspective: 600px;
+        }
+
+        .cinema-screen {
+            background: linear-gradient(180deg, rgba(224, 242, 254, 0.95) 0%, rgba(56, 189, 248, 0.45) 60%, rgba(56, 189, 248, 0) 100%);
+            box-shadow: 0 22px 45px -8px rgba(56, 189, 248, 0.45);
+            transform: rotateX(-28deg);
+            border-top-left-radius: 50% 24px;
+            border-top-right-radius: 50% 24px;
+        }
+
+        /* Seat Button Styling & Transitions */
+        .seat-btn {
+            transition: transform 0.16s cubic-bezier(0.34, 1.56, 0.64, 1), 
+                        background-color 0.2s ease, 
+                        border-color 0.2s ease, 
+                        box-shadow 0.2s ease;
+        }
+
+        .seat-btn:not(:disabled):hover {
+            transform: translateY(-3px) scale(1.06);
+        }
+
+        .seat-btn:not(:disabled):active {
+            transform: translateY(0) scale(0.96);
+        }
+
+        /* Custom subtle scrollbar for horizontal seat scrolling on very small mobile viewports */
+        .theater-scroll::-webkit-scrollbar {
+            height: 6px;
+        }
+        .theater-scroll::-webkit-scrollbar-track {
+            background: #0f172a;
+            border-radius: 9999px;
+        }
+        .theater-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+    <!-- Top Navigation / Movie Header -->
+    <header class="border-b border-slate-800/80 bg-slate-950/70 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 4v16M17 4v16M3 8h4m10 0h4M3 12h18M3 16h4m10 0h4M4 20h16a1 1 0 001-1V5a1 1 0 00-1-1H4a1 1 0 00-1 1v14a1 1 0 001 1z"/>
+                    </svg>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-bold uppercase tracking-wider text-sky-400">Lumina IMAX Laser</span>
+                        <span class="text-slate-600">•</span>
+                        <span class="text-xs text-slate-400 font-medium">Auditorium 04</span>
+                    </div>
+                    <h1 class="text-lg sm:text-xl font-bold text-white tracking-tight">Interstellar: 10th Anniversary Re-Release</h1>
+                </div>
+            </div>
+
+            <!-- Showtime Selector Pills -->
+            <div class="flex items-center gap-2 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800" id="showtimeContainer">
+                <button type="button" data-time="18:30" class="showtime-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40">
+                    Today, 18:30
+                </button>
+                <button type="button" data-time="21:45" class="showtime-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white border border-transparent">
+                    Today, 21:45
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+
+            <!-- Left Column: Seat Legend, Screen, and CSS Grid Theater Map -->
+            <section class="lg:col-span-8 bg-slate-900/60 border border-slate-800/80 rounded-2xl p-5 sm:p-8 shadow-2xl">
+                
+                <!-- Legend Bar -->
+                <div aria-label="Seat status legend" class="flex flex-wrap items-center justify-center gap-4 sm:gap-7 pb-6 mb-8 border-b border-slate-800/80">
+                    <!-- Available Standard -->
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-slate-800 border border-slate-600 text-slate-200 text-[11px] font-mono font-semibold flex items-center justify-center shadow-inner">
+                            A1
+                        </span>
+                        <div class="text-xs">
+                            <p class="font-semibold text-slate-200">Available</p>
+                            <p class="text-slate-400">Standard ($14.00)</p>
+                        </div>
+                    </div>
+
+                    <!-- Available VIP -->
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-indigo-950/80 border border-purple-500/60 text-purple-200 text-[11px] font-mono font-semibold flex items-center justify-center shadow-inner">
+                            E1
+                        </span>
+                        <div class="text-xs">
+                            <p class="font-semibold text-purple-300">VIP Recliner</p>
+                            <p class="text-slate-400">Rows E–F ($18.00)</p>
+                        </div>
+                    </div>
+
+                    <!-- Selected -->
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-emerald-500 border border-emerald-300 text-slate-950 text-xs font-bold flex items-center justify-center shadow-md shadow-emerald-500/30">
+                            ✓
+                        </span>
+                        <div class="text-xs">
+                            <p class="font-semibold text-emerald-400">Selected</p>
+                            <p class="text-slate-400">Your choice</p>
+                        </div>
+                    </div>
+
+                    <!-- Booked -->
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-8 h-8 rounded-lg bg-slate-900/90 border border-slate-800 text-rose-400/70 text-xs font-bold flex items-center justify-center opacity-70 cursor-not-allowed">
+                            ✕
+                        </span>
+                        <div class="text-xs">
+                            <p class="font-semibold text-slate-400">Booked</p>
+                            <p class="text-slate-500">Unavailable</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Curved Cinema Screen -->
+                <div class="screen-container max-w-xl mx-auto mb-10 text-center select-none">
+                    <div class="cinema-screen h-10 w-full mx-auto mb-3"></div>
+                    <p class="text-[11px] font-bold uppercase tracking-[0.35em] text-sky-300/80">
+                        Screen This Way
+                    </p>
+                </div>
+
+                <!-- Theater Seating Grid Container -->
+                <div class="theater-scroll overflow-x-auto pb-4">
+                    <div id="seatingMap" class="min-w-[540px] max-w-2xl mx-auto flex flex-col gap-3" role="group" aria-label="Cinema Seating Chart">
+                        <!-- Rows A-F with CSS Grid will be dynamically rendered here -->
+                    </div>
+                </div>
+
+                <!-- Theater Footer Hint -->
+                <div class="mt-6 pt-4 border-t border-slate-800/60 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                    <span class="flex items-center gap-1.5">
+                        <span class="inline-block w-2 h-2 rounded-full bg-emerald-400"></span>
+                        Click any available seat to select or deselect
+                    </span>
+                    <span class="font-mono text-slate-500">Center Aisle • Acoustic Sweet Spot: Rows C–E</span>
+                </div>
+            </section>
+
+            <!-- Right Column: Live Booking Summary & Checkout Panel -->
+            <aside class="lg:col-span-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-6 shadow-2xl lg:sticky lg:top-24">
+                <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-800">
+                    <h2 class="text-lg font-bold text-white">Booking Summary</h2>
+                    <span id="selectedTimeBadge" class="px-2.5 py-1 rounded-md bg-slate-800 text-sky-300 text-xs font-mono font-medium">
+                        18:30 IMAX
+                    </span>
+                </div>
+
+                <!-- Selected Seats List -->
+                <div class="mb-5">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">Selected Seats</span>
+                        <button type="button" id="clearSelectionBtn" class="text-xs font-medium text-rose-400 hover:text-rose-300 transition disabled:opacity-40 disabled:pointer-events-none" disabled>
+                            Clear Selection
+                        </button>
+                    </div>
+
+                    <div id="selectedSeatsDisplay" class="min-h-[56px] p-3 rounded-xl bg-slate-950/70 border border-slate-800/90 flex flex-wrap items-center gap-2">
+                        <span class="text-sm text-slate-500 italic">None selected</span>
+                    </div>
+                </div>
+
+                <!-- Pricing & Count Breakdown -->
+                <div class="space-y-3 py-4 border-y border-slate-800/80 text-sm">
+                    <div class="flex items-center justify-between text-slate-300">
+                        <span>Total Seats Selected</span>
+                        <span id="seatCountDisplay" class="font-mono font-bold text-white text-base">0</span>
+                    </div>
+
+                    <div id="priceBreakdown" class="space-y-1.5 text-xs text-slate-400">
+                        <!-- Dynamic breakdown of Standard vs VIP tickets -->
+                    </div>
+
+                    <div class="flex items-center justify-between pt-3 border-t border-slate-800/60">
+                        <span class="text-base font-bold text-white">Total Price</span>
+                        <span id="totalPriceDisplay" class="font-mono text-2xl font-extrabold text-emerald-400">$0.00</span>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="mt-6 space-y-3">
+                    <button type="button" id="confirmBookingBtn" disabled
+                        class="w-full py-3.5 px-5 rounded-xl font-bold text-sm tracking-wide transition-all duration-200 flex items-center justify-center gap-2
+                               bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20
+                               disabled:bg-slate-800 disabled:text-slate-500 disabled:shadow-none disabled:cursor-not-allowed">
+                        <span>Confirm Booking</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3"/>
+                        </svg>
+                    </button>
+                    <p class="text-[11px] text-center text-slate-500">
+                        Instant e-ticket confirmation • Free cancellation up to 2 hrs prior
+                    </p>
+                </div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- Booking Confirmation Modal (Replaces alert() with sleek accessible modal) -->
+    <div id="confirmationModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl transform transition-all">
+            <div class="w-12 h-12 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center mx-auto mb-4">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                </svg>
+            </div>
+            <h3 id="modalTitle" class="text-xl font-bold text-white text-center mb-1">Booking Confirmed!</h3>
+            <p class="text-sm text-slate-400 text-center mb-5">Your seats have been reserved and locked in for the show.</p>
+
+            <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-4 space-y-2.5 text-sm mb-6">
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Movie</span>
+                    <span class="font-semibold text-white">Interstellar (IMAX)</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Showtime</span>
+                    <span id="modalShowtime" class="font-mono text-sky-300">Today, 18:30</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-slate-400">Seats</span>
+                    <span id="modalSeats" class="font-mono font-bold text-emerald-400">C4, C5</span>
+                </div>
+                <div class="flex justify-between pt-2 border-t border-slate-800">
+                    <span class="text-slate-400">Total Paid</span>
+                    <span id="modalTotal" class="font-mono font-bold text-white">$28.00</span>
+                </div>
+            </div>
+
+            <button type="button" id="closeModalBtn" class="w-full py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition">
+                Done
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Cinema Seat Booking Application
+         * Manages theater grid rendering, seat state toggling, pricing calculations,
+         * and booking confirmation flow.
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            // Theater Configuration
+            const ROWS = [
+                { label: 'A', tier: 'standard', price: 14.00 },
+                { label: 'B', tier: 'standard', price: 14.00 },
+                { label: 'C', tier: 'standard', price: 14.00 },
+                { label: 'D', tier: 'standard', price: 14.00 },
+                { label: 'E', tier: 'vip',      price: 18.00 },
+                { label: 'F', tier: 'vip',      price: 18.00 }
+            ];
+            const SEATS_PER_ROW = 10; // 5 left, center aisle gap, 5 right
+
+            // Pre-booked seats per showtime to demonstrate disabled state & showtime switching
+            const bookedByShowtime = {
+                '18:30': new Set(['A4', 'A5', 'B7', 'C4', 'C5', 'C6', 'D2', 'E5', 'E6', 'F3', 'F8']),
+                '21:45': new Set(['B3', 'B4', 'C5', 'D4', 'D5', 'D6', 'E1', 'E2', 'F5', 'F6'])
+            };
+
+            let currentShowtime = '18:30';
+            // Map of selected seatId -> { id, row, number, tier, price }
+            const selectedSeats = new Map();
+
+            // DOM References
+            const seatingMapEl = document.getElementById('seatingMap');
+            const selectedSeatsDisplayEl = document.getElementById('selectedSeatsDisplay');
+            const seatCountDisplayEl = document.getElementById('seatCountDisplay');
+            const priceBreakdownEl = document.getElementById('priceBreakdown');
+            const totalPriceDisplayEl = document.getElementById('totalPriceDisplay');
+            const confirmBookingBtn = document.getElementById('confirmBookingBtn');
+            const clearSelectionBtn = document.getElementById('clearSelectionBtn');
+            const selectedTimeBadge = document.getElementById('selectedTimeBadge');
+
+            // Modal References
+            const confirmationModal = document.getElementById('confirmationModal');
+            const modalShowtime = document.getElementById('modalShowtime');
+            const modalSeats = document.getElementById('modalSeats');
+            const modalTotal = document.getElementById('modalTotal');
+            const closeModalBtn = document.getElementById('closeModalBtn');
+
+            /**
+             * Formats a numeric dollar amount to USD currency string (e.g., $28.00)
+             */
+            function formatCurrency(amount) {
+                return `$${amount.toFixed(2)}`;
+            }
+
+            /**
+             * Renders the entire theater seating chart using CSS Grid for every row.
+             * Columns: [Row Label] [5 Left Seats] [Center Aisle] [5 Right Seats] [Row Label]
+             */
+            function renderSeatingChart() {
+                seatingMapEl.innerHTML = '';
+                const bookedSet = bookedByShowtime[currentShowtime];
+
+                ROWS.forEach((rowObj) => {
+                    const rowContainer = document.createElement('div');
+                    // CSS Grid: Left row label | 5 left seats | 24px aisle | 5 right seats | Right row label
+                    rowContainer.style.display = 'grid';
+                    rowContainer.style.gridTemplateColumns = '28px repeat(5, minmax(0, 1fr)) 24px repeat(5, minmax(0, 1fr)) 28px';
+                    rowContainer.style.gap = '8px';
+                    rowContainer.style.alignItems = 'center';
+                    rowContainer.setAttribute('role', 'row');
+                    rowContainer.setAttribute('aria-label', `Row ${rowObj.label} (${rowObj.tier.toUpperCase()})`);
+
+                    // Left Row Indicator
+                    const leftLabel = document.createElement('span');
+                    leftLabel.className = `text-xs font-mono font-bold text-center select-none ${
+                        rowObj.tier === 'vip' ? 'text-purple-400' : 'text-slate-400'
+                    }`;
+                    leftLabel.textContent = rowObj.label;
+                    rowContainer.appendChild(leftLabel);
+
+                    // Create 10 Seat Buttons with a Center Aisle Gap after seat 5
+                    for (let seatNum = 1; seatNum <= SEATS_PER_ROW; seatNum++) {
+                        // Insert center aisle spacer after the 5th seat
+                        if (seatNum === 6) {
+                            const aisle = document.createElement('div');
+                            aisle.className = 'h-full flex items-center justify-center';
+                            aisle.setAttribute('aria-hidden', 'true');
+                            rowContainer.appendChild(aisle);
+                        }
+
+                        const seatId = `${rowObj.label}${seatNum}`;
+                        const isBooked = bookedSet.has(seatId);
+                        const isSelected = selectedSeats.has(seatId);
+
+                        const seatBtn = document.createElement('button');
+                        seatBtn.type = 'button';
+                        seatBtn.dataset.seatId = seatId;
+                        seatBtn.dataset.row = rowObj.label;
+                        seatBtn.dataset.number = seatNum;
+                        seatBtn.dataset.tier = rowObj.tier;
+                        seatBtn.dataset.price = rowObj.price;
+
+                        applySeatVisualState(seatBtn, {
+                            seatId,
+                            tier: rowObj.tier,
+                            price: rowObj.price,
+                            isBooked,
+                            isSelected
+                        });
+
+                        // Attach click listener only to non-booked seats
+                        if (!isBooked) {
+                            seatBtn.addEventListener('click', () => handleSeatToggle(seatBtn));
+                        }
+
+                        rowContainer.appendChild(seatBtn);
+                    }
+
+                    // Right Row Indicator
+                    const rightLabel = document.createElement('span');
+                    rightLabel.className = `text-xs font-mono font-bold text-center select-none ${
+                        rowObj.tier === 'vip' ? 'text-purple-400' : 'text-slate-400'
+                    }`;
+                    rightLabel.textContent = rowObj.label;
+                    rowContainer.appendChild(rightLabel);
+
+                    seatingMapEl.appendChild(rowContainer);
+                });
+            }
+
+            /**
+             * Applies distinct colors, visible labels/symbols, disabled state, and ARIA metadata
+             * based on whether the seat is Booked, Selected, or Available (Standard/VIP).
+             */
+            function applySeatVisualState(btn, { seatId, tier, price, isBooked, isSelected }) {
+                const baseClasses = 'seat-btn h-10 sm:h-11 w-full rounded-lg border font-mono text-xs flex flex-col items-center justify-center leading-none select-none focus:outline-none focus:ring-2 focus:ring-sky-400';
+
+                if (isBooked) {
+                    btn.disabled = true;
+                    btn.className = `${baseClasses} bg-slate-900/90 border-slate-800 text-rose-400/60 opacity-65 cursor-not-allowed`;
+                    btn.innerHTML = `<span class="text-sm font-bold" aria-hidden="true">✕</span>`;
+                    btn.title = `Seat ${seatId} — Booked (Unavailable)`;
+                    btn.setAttribute('aria-label', `Seat ${seatId}, Booked, Unavailable`);
+                    btn.setAttribute('aria-pressed', 'false');
+                } else if (isSelected) {
+                    btn.disabled = false;
+                    btn.className = `${baseClasses} bg-emerald-500 border-emerald-300 text-slate-950 font-bold shadow-lg shadow-emerald-500/30`;
+                    btn.innerHTML = `
+                        <span class="text-[11px] font-extrabold">✓ ${seatId}</span>
+                    `;
+                    btn.title = `Seat ${seatId} — Selected (${formatCurrency(price)})`;
+                    btn.setAttribute('aria-label', `Seat ${seatId}, Selected, ${formatCurrency(price)}`);
+                    btn.setAttribute('aria-pressed', 'true');
+                } else {
+                    btn.disabled = false;
+                    if (tier === 'vip') {
+                        btn.className = `${baseClasses} bg-indigo-950/75 border-purple-500/50 text-purple-200 hover:bg-purple-900/60 hover:border-purple-400`;
+                    } else {
+                        btn.className = `${baseClasses} bg-slate-800/90 border-slate-600/80 text-slate-200 hover:bg-slate-700 hover:border-sky-400`;
+                    }
+                    btn.innerHTML = `<span class="font-semibold">${seatId}</span>`;
+                    btn.title = `Seat ${seatId} — Available (${tier.toUpperCase()} • ${formatCurrency(price)})`;
+                    btn.setAttribute('aria-label', `Seat ${seatId}, Available, ${tier} tier, ${formatCurrency(price)}`);
+                    btn.setAttribute('aria-pressed', 'false');
+                }
+            }
+
+            /**
+             * Toggles an available seat between Available and Selected states
+             */
+            function handleSeatToggle(seatBtn) {
+                if (seatBtn.disabled) return;
+
+                const seatId = seatBtn.dataset.seatId;
+                const tier = seatBtn.dataset.tier;
+                const price = parseFloat(seatBtn.dataset.price);
+
+                if (selectedSeats.has(seatId)) {
+                    selectedSeats.delete(seatId);
+                    applySeatVisualState(seatBtn, {
+                        seatId,
+                        tier,
+                        price,
+                        isBooked: false,
+                        isSelected: false
+                    });
+                } else {
+                    selectedSeats.set(seatId, {
+                        id: seatId,
+                        row: seatBtn.dataset.row,
+                        number: parseInt(seatBtn.dataset.number, 10),
+                        tier,
+                        price
+                    });
+                    applySeatVisualState(seatBtn, {
+                        seatId,
+                        tier,
+                        price,
+                        isBooked: false,
+                        isSelected: true
+                    });
+                }
+
+                updateBookingSummary();
+            }
+
+            /**
+             * Updates the selected seat badges, seat count, price breakdown, and total price
+             */
+            function updateBookingSummary() {
+                const count = selectedSeats.size;
+                seatCountDisplayEl.textContent = count;
+
+                if (count === 0) {
+                    selectedSeatsDisplayEl.innerHTML = `<span class="text-sm text-slate-500 italic">None selected</span>`;
+                    priceBreakdownEl.innerHTML = '';
+                    totalPriceDisplayEl.textContent = '$0.00';
+                    confirmBookingBtn.disabled = true;
+                    clearSelectionBtn.disabled = true;
+                    return;
+                }
+
+                // Sort seats naturally (e.g., A1, A2, B4, E10)
+                const sortedSeats = Array.from(selectedSeats.values()).sort((a, b) => {
+                    if (a.row === b.row) return a.number - b.number;
+                    return a.row.localeCompare(b.row);
+                });
+
+                // Render Selected Seat Pills
+                selectedSeatsDisplayEl.innerHTML = sortedSeats.map(seat => {
+                    const pillColor = seat.tier === 'vip'
+                        ? 'bg-purple-500/20 border-purple-500/40 text-purple-200'
+                        : 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300';
+                    return `
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-mono font-semibold ${pillColor}">
+                            ${seat.id}
+                            <button type="button" data-remove-seat="${seat.id}" aria-label="Remove seat ${seat.id}" class="hover:text-white ml-0.5">×</button>
+                        </span>
+                    `;
+                }).join('');
+
+                // Allow removing individual seats directly from the summary pills
+                selectedSeatsDisplayEl.querySelectorAll('[data-remove-seat]').forEach(removeBtn => {
+                    removeBtn.addEventListener('click', (e) => {
+                        const idToRemove = e.currentTarget.dataset.removeSeat;
+                        const targetSeatBtn = seatingMapEl.querySelector(`[data-seat-id="${idToRemove}"]`);
+                        if (targetSeatBtn) {
+                            handleSeatToggle(targetSeatBtn);
+                        }
+                    });
+                });
+
+                // Calculate Totals & Tier Breakdown
+                let standardCount = 0;
+                let vipCount = 0;
+                let totalAmount = 0;
+
+                sortedSeats.forEach(seat => {
+                    totalAmount += seat.price;
+                    if (seat.tier === 'vip') vipCount++;
+                    else standardCount++;
+                });
+
+                let breakdownHTML = '';
+                if (standardCount > 0) {
+                    breakdownHTML += `
+                        <div class="flex justify-between">
+                            <span>Standard × ${standardCount} ($14.00 ea)</span>
+                            <span class="font-mono text-slate-300">${formatCurrency(standardCount * 14)}</span>
+                        </div>`;
+                }
+                if (vipCount > 0) {
+                    breakdownHTML += `
+                        <div class="flex justify-between text-purple-300/90">
+                            <span>VIP Recliner × ${vipCount} ($18.00 ea)</span>
+                            <span class="font-mono">${formatCurrency(vipCount * 18)}</span>
+                        </div>`;
+                }
+
+                priceBreakdownEl.innerHTML = breakdownHTML;
+                totalPriceDisplayEl.textContent = formatCurrency(totalAmount);
+
+                confirmBookingBtn.disabled = false;
+                clearSelectionBtn.disabled = false;
+            }
+
+            /**
+             * Clears all currently selected seats
+             */
+            clearSelectionBtn.addEventListener('click', () => {
+                selectedSeats.clear();
+                renderSeatingChart();
+                updateBookingSummary();
+            });
+
+            /**
+             * Confirms booking: marks selected seats as booked, displays confirmation modal,
+             * and resets active selection.
+             */
+            confirmBookingBtn.addEventListener('click', () => {
+                if (selectedSeats.size === 0) return;
+
+                const sortedSeats = Array.from(selectedSeats.values()).sort((a, b) => {
+                    if (a.row === b.row) return a.number - b.number;
+                    return a.row.localeCompare(b.row);
+                });
+
+                const seatNames = sortedSeats.map(s => s.id).join(', ');
+                const totalStr = totalPriceDisplayEl.textContent;
+
+                // Mark seats as permanently booked for this showtime
+                const bookedSet = bookedByShowtime[currentShowtime];
+                sortedSeats.forEach(seat => bookedSet.add(seat.id));
+
+                // Populate and open confirmation modal
+                modalShowtime.textContent = `Today, ${currentShowtime}`;
+                modalSeats.textContent = seatNames;
+                modalTotal.textContent = totalStr;
+                confirmationModal.classList.remove('hidden');
+                confirmationModal.classList.add('flex');
+
+                // Clear active selection and re-render updated theater seats
+                selectedSeats.clear();
+                renderSeatingChart();
+                updateBookingSummary();
+            });
+
+            /**
+             * Close Confirmation Modal
+             */
+            function closeModal() {
+                confirmationModal.classList.add('hidden');
+                confirmationModal.classList.remove('flex');
+            }
+
+            closeModalBtn.addEventListener('click', closeModal);
+            confirmationModal.addEventListener('click', (e) => {
+                if (e.target === confirmationModal) closeModal();
+            });
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && !confirmationModal.classList.contains('hidden')) {
+                    closeModal();
+                }
+            });
+
+            /**
+             * Showtime Switcher
+             */
+            document.querySelectorAll('.showtime-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const chosenTime = btn.dataset.time;
+                    if (chosenTime === currentShowtime) return;
+
+                    currentShowtime = chosenTime;
+                    selectedTimeBadge.textContent = `${chosenTime} IMAX`;
+
+                    // Update active pill styling
+                    document.querySelectorAll('.showtime-btn').forEach(b => {
+                        b.className = 'showtime-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition text-slate-400 hover:text-white border border-transparent';
+                    });
+                    btn.className = 'showtime-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-sky-500/20 text-sky-300 border border-sky-500/40';
+
+                    // Reset selection for new showtime
+                    selectedSeats.clear();
+                    renderSeatingChart();
+                    updateBookingSummary();
+                });
+            });
+
+            // Initial Render
+            renderSeatingChart();
+            updateBookingSummary();
+        });
+    </script>
+</body>
+</html>
